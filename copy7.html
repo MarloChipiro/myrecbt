@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consumer Behavior Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#5D5CDE',
+                        'primary-dark': '#4B4BC1',
+                    }
+                }
+            },
+            darkMode: 'class'
+        }
+    </script>
+    <style>
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+        .map-container {
+            height: 400px;
+            width: 100%;
+            border-radius: 0.5rem;
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #5D5CDE 0%, #7C3AED 100%);
+        }
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .loading-shimmer {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+        }
+        @keyframes loading {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .dark .loading-shimmer {
+            background: linear-gradient(90deg, #374151 25%, #4B5563 50%, #374151 75%);
+            background-size: 200% 100%;
+        }
+    </style>
+</head>
+<body class="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+    <nav class="bg-white dark:bg-gray-800 shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-chart-line text-primary text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <h1 class="text-xl font-bold">Consumer Behavior Tracker</h1>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="relative">
+                        <input type="text" id="businessTypeInput" placeholder="Business Type (e.g., Retail, Restaurant)" class="w-64 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700 text-sm">
+                    </div>
+                    <div class="relative inline-block text-left">
+                        <button id="exportDropdownBtn" class="bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg text-sm transition-colors">
+                            <i class="fas fa-download mr-2"></i>Export Data
+                        </button>
+                        <div id="exportDropdownMenu" class="origin-top-right absolute right-0 mt-2 w-40 rounded-md shadow-lg bg-white dark:bg-gray-800 ring-1 ring-black ring-opacity-5 hidden z-10">
+                            <div class="py-1" role="menu" aria-orientation="vertical" aria-labelledby="export-menu">
+                                <a href="#" id="exportCsvBtn" class="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700" role="menuitem">Export as CSV</a>
+                                <a href="#" id="exportJsonBtn" class="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700" role="menuitem">Export as JSON</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg card-hover">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-blue-100 dark:bg-blue-900">
+                        <i class="fas fa-users text-blue-600 dark:text-blue-400"></i>
+                    </div>
+                    <div class="ml-4">
+                        <p class="text-sm font-medium text-gray-600 dark:text-gray-400">Total Consumers</p>
+                        <p class="text-2xl font-bold" id="totalConsumers">0</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg card-hover">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-green-100 dark:bg-green-900">
+                        <i class="fas fa-map-marker-alt text-green-600 dark:text-green-400"></i>
+                    </div>
+                    <div class="ml-4">
+                        <p class="text-sm font-medium text-gray-600 dark:text-gray-400">Active Locations</p>
+                        <p class="text-2xl font-bold" id="activeLocations">0</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg card-hover">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-orange-100 dark:bg-orange-900">
+                        <i class="fas fa-bullseye text-orange-600 dark:text-orange-400"></i>
+                    </div>
+                    <div class="ml-4">
+                        <p class="text-sm font-medium text-gray-600 dark:text-gray-400">Conversion Rate</p>
+                        <p class="text-2xl font-bold" id="conversionRate">7.2%</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+            <div class="border-b border-gray-200 dark:border-gray-700">
+                <nav class="flex space-x-8 px-6" aria-label="Tabs">
+                    <button class="tab-btn active py-4 px-1 border-b-2 border-primary font-medium text-sm text-primary" data-tab="overview">
+                        <i class="fas fa-chart-bar mr-2"></i>Overview
+                    </button>
+                    <button class="tab-btn py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300" data-tab="movement">
+                        <i class="fas fa-route mr-2"></i>Movement Patterns
+                    </button>
+                    <button class="tab-btn py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300" data-tab="recommendations">
+                        <i class="fas fa-lightbulb mr-2"></i>Recommendations
+                    </button>
+                </nav>
+            </div>
+            <div id="overview" class="tab-content p-6">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                    <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-semibold">Consumer Activity by Hour</h3>
+                            <button id="addActivityBtn" class="bg-primary hover:bg-primary-dark text-white px-3 py-1 rounded-lg text-sm transition-colors">
+                                <i class="fas fa-plus mr-1"></i>Add Data
+                            </button>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="hourlyChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-semibold">Demographics Distribution</h3>
+                            <button id="addDemographicsBtn" class="bg-primary hover:bg-primary-dark text-white px-3 py-1 rounded-lg text-sm transition-colors">
+                                <i class="fas fa-plus mr-1"></i>Add Data
+                            </button>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="demographicsChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                    <h3 class="text-lg font-semibold mb-4">Location Heatmap</h3>
+                    <div id="overviewMap" class="map-container"></div>
+                </div>
+            </div>
+
+            <div id="movement" class="tab-content p-6 hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                    <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                        <h4 class="font-semibold mb-2">Peak Hours</h4>
+                        <p class="text-2xl font-bold text-primary" id="peakHours">2-4 PM</p>
+                        <p class="text-sm text-gray-600 dark:text-gray-400">Highest foot traffic</p>
+                    </div>
+                    <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                        <h4 class="font-semibold mb-2">Popular Routes</h4>
+                        <p class="text-2xl font-bold text-primary" id="popularRoutes"> Mall → Food Court</p>
+                        <p class="text-sm text-gray-600 dark:text-gray-400">Most common path</p>
+                    </div>
+                    <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                        <h4 class="font-semibold mb-2">Dwell Time</h4>
+                        <p class="text-2xl font-bold text-primary" id="dwellTime"> 18 min</p>
+                        <p class="text-sm text-gray-600 dark:text-gray-400">Average stay duration</p>
+                    </div>
+                </div>
+                
+                <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                    <h3 class="text-lg font-semibold mb-4">Consumer Movement Patterns</h3>
+                    <div id="movementMap" class="map-container"></div>
+                </div>
+            </div>
+
+            <div id="recommendations" class="tab-content p-6 hidden">
+                <div class="space-y-6">
+                    <div class="bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-900 dark:to-blue-800 p-6 rounded-lg border-l-4 border-blue-500">
+                        <h3 class="text-lg font-semibold mb-3 flex items-center">
+                            <i class="fas fa-bullseye mr-2 text-blue-500"></i>
+                            Marketing Strategy Recommendations
+                        </h3>
+                        <div id="marketingRecommendations" class="space-y-4">
+                            </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-r from-green-50 to-green-100 dark:from-green-900 dark:to-green-800 p-6 rounded-lg border-l-4 border-green-500">
+                        <h3 class="text-lg font-semibold mb-3 flex items-center">
+                            <i class="fas fa-store mr-2 text-green-500"></i>
+                            Location Optimization
+                        </h3>
+                        <div id="locationRecommendations" class="space-y-4">
+                            </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-r from-purple-50 to-purple-100 dark:from-purple-900 dark:to-purple-800 p-6 rounded-lg border-l-4 border-purple-500">
+                        <h3 class="text-lg font-semibold mb-3 flex items-center">
+                            <i class="fas fa-clock mr-2 text-purple-500"></i>
+                            Timing Recommendations
+                        </h3>
+                        <div id="timingRecommendations" class="space-y-4">
+                            </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="activityModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg max-w-lg w-full mx-4">
+            <h3 class="text-lg font-semibold mb-4">Add Consumer Activity Data</h3>
+            <form id="activityForm">
+                <div id="activity-inputs" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Time</label>
+                            <select id="activityTime" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700">
+                                <option value="">Select a time</option>
+                                <option value="08:00">08:00</option>
+                                <option value="09:00">09:00</option>
+                                <option value="10:00">10:00</option>
+                                <option value="11:00">11:00</option>
+                                <option value="12:00">12:00</option>
+                                <option value="13:00">13:00</option>
+                                <option value="14:00">14:00</option>
+                                <option value="15:00">15:00</option>
+                                <option value="16:00">16:00</option>
+                                <option value="17:00">17:00</option>
+                                <option value="18:00">18:00</option>
+                                <option value="19:00">19:00</option>
+                                <option value="20:00">20:00</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Age</label>
+                            <input type="text" id="activityAge" placeholder="e.g., 25-35" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Number of Consumers</label>
+                            <input type="number" id="activityCount" placeholder="e.g., 150" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Behaviour</label>
+                            <input type="text" id="activityBehaviour" placeholder="e.g., Purchased, Browsed" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Items Purchased</label>
+                        <input type="text" id="activityItems" placeholder="e.g., Clothes, Grocery, Furniture" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700">
+                    </div>
+                </div>
+                <button type="button" id="addActivityRowBtn" class="w-full px-4 py-2 text-primary border border-primary rounded-lg font-medium hover:bg-primary hover:text-white transition-colors my-4 hidden">Add Another Row</button>
+                <div class="flex justify-end space-x-3 mt-4">
+                    <button type="button" onclick="closeActivityModal()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-primary text-white hover:bg-primary-dark rounded">Update</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <div id="demographicsModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg max-w-md w-full mx-4">
+            <h3 class="text-lg font-semibold mb-4">Add Demographics Data</h3>
+            <form id="demographicsForm">
+                <div id="demographics-inputs">
+                    <div class="mb-4 flex items-center space-x-2">
+                        <input type="text" name="demographicsAgeGroup" class="w-3/5 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700" placeholder="Age Group (e.g., 18-25)">
+                        <input type="number" name="demographicsPercentage" min="0" max="100" class="w-2/5 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700" placeholder="Percentage (%)">
+                    </div>
+                </div>
+                <button type="button" id="addDemographicsRowBtn" class="w-full px-4 py-2 text-primary border border-primary rounded-lg font-medium hover:bg-primary hover:text-white transition-colors mb-4">Add Another Row</button>
+                <div class="flex justify-end space-x-3">
+                    <button type="button" onclick="closeDemographicsModal()" class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-primary text-white hover:bg-primary-dark rounded">Update Chart</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Dark mode detection
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('dark');
+        }
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => {
+            if (event.matches) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        });
+
+        // Sample data for realistic simulation
+        const sampleData = {
+            consumers: [
+                { id: 1, age: 25, gender: 'F', location: 'downtown', timestamp: '2024-01-15T10:30:00Z', behavior: 'browsing' },
+                { id: 2, age: 34, gender: 'M', location: 'mall', timestamp: '2024-01-15T11:15:00Z', behavior: 'purchasing' },
+                { id: 3, age: 28, gender: 'F', location: 'restaurant', timestamp: '2024-01-15T12:00:00Z', behavior: 'dining' },
+            ],
+            movementPatterns: [
+                { from: [40.7128, -74.0060], to: [40.7589, -73.9851], frequency: 45 },
+                { from: [40.7589, -73.9851], to: [40.7614, -73.9776], frequency: 32 },
+                { from: [40.7614, -73.9776], to: [40.7505, -73.9934], frequency: 28 }
+            ]
+        };
+        
+        // Chart instances to be updated
+        let hourlyChartInstance = null;
+        let demographicsChartInstance = null;
+        let activityData = []; // New array to store detailed activity data
+
+        // Dynamic dashboard metrics
+        let totalConsumers = 0;
+        let activeLocations = 0;
+
+        function updateDashboardMetrics() {
+            if (hourlyChartInstance) {
+                const totalDataset = hourlyChartInstance.data.datasets.find(dataset => dataset.label === 'Total Activity');
+                if (totalDataset) {
+                    totalConsumers = totalDataset.data.reduce((sum, value) => sum + value, 0);
+                }
+            }
+            document.getElementById('totalConsumers').textContent = totalConsumers.toLocaleString();
+            document.getElementById('activeLocations').textContent = activeLocations.toLocaleString();
+        }
+
+        function updatePeakHours() {
+            if (hourlyChartInstance && hourlyChartInstance.data.labels.length > 0) {
+                const totalDataset = hourlyChartInstance.data.datasets.find(dataset => dataset.label === 'Total Activity');
+                if (totalDataset) {
+                    const data = totalDataset.data;
+                    const labels = hourlyChartInstance.data.labels;
+                    const maxCount = Math.max(...data);
+                    const peakHourIndex = data.indexOf(maxCount);
+                    document.getElementById('peakHours').textContent = labels[peakHourIndex];
+                }
+            } else {
+                document.getElementById('peakHours').textContent = 'No Data';
+            }
+        }
+
+        // Tab functionality
+        function initTabs() {
+            const tabBtns = document.querySelectorAll('.tab-btn');
+            const tabContents = document.querySelectorAll('.tab-content');
+
+            tabBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const targetTab = btn.getAttribute('data-tab');
+                    
+                    tabBtns.forEach(b => {
+                        b.classList.remove('active', 'border-primary', 'text-primary');
+                        b.classList.add('border-transparent', 'text-gray-500', 'dark:text-gray-400');
+                    });
+                    btn.classList.add('active', 'border-primary', 'text-primary');
+                    btn.classList.remove('border-transparent', 'text-gray-500', 'dark:text-gray-400');
+                    
+                    tabContents.forEach(content => {
+                        if (content.id === targetTab) {
+                            content.classList.remove('hidden');
+                        } else {
+                            content.classList.add('hidden');
+                        }
+                    });
+                    
+                    if (targetTab === 'movement') {
+                        initMovementMap();
+                    } else if (targetTab === 'recommendations') {
+                        generateRecommendations();
+                    }
+                });
+            });
+        }
+
+        // Initialize charts
+        function initCharts() {
+            updateHourlyChart();
+            updateDemographicsChart(['18-25', '26-35', '36-45', '46-55', '55+'], [25, 35, 20, 15, 5]);
+        }
+
+        function updateHourlyChart() {
+            const hourlyCtx = document.getElementById('hourlyChart').getContext('2d');
+            if (hourlyChartInstance) {
+                hourlyChartInstance.destroy();
+            }
+
+            const timeLabels = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"];
+            const totalData = new Array(timeLabels.length).fill(0);
+            const purchaseData = new Array(timeLabels.length).fill(0);
+            const browseData = new Array(timeLabels.length).fill(0);
+            const ageGroupData = {}; // New object to store age group data
+
+            activityData.forEach(entry => {
+                const index = timeLabels.indexOf(entry.time);
+                if (index !== -1) {
+                    totalData[index] += entry.count;
+                    if (entry.behaviour.toLowerCase().includes('purchas')) {
+                        purchaseData[index] += entry.count;
+                    }
+                    if (entry.behaviour.toLowerCase().includes('brows')) {
+                        browseData[index] += entry.count;
+                    }
+
+                    // Process age group data
+                    const ageGroup = entry.age;
+                    if (ageGroup) {
+                        if (!ageGroupData[ageGroup]) {
+                            ageGroupData[ageGroup] = new Array(timeLabels.length).fill(0);
+                        }
+                        ageGroupData[ageGroup][index] += entry.count;
+                    }
+                }
+            });
+
+            // Create datasets for each age group
+            const ageGroupDatasets = Object.keys(ageGroupData).map(ageGroup => {
+                return {
+                    label: `Age Group: ${ageGroup}`,
+                    data: ageGroupData[ageGroup],
+                    borderColor: getRandomColor(), // Dynamic color for each age group
+                    tension: 0.4,
+                    fill: false,
+                    pointRadius: 3
+                };
+            });
+
+            const datasets = [
+                {
+                    label: 'Total Activity',
+                    data: totalData,
+                    borderColor: '#5D5CDE',
+                    backgroundColor: 'rgba(93, 92, 222, 0.1)',
+                    tension: 0.4,
+                    fill: true,
+                    pointRadius: 5
+                },
+                {
+                    label: 'Purchase Pattern',
+                    data: purchaseData,
+                    borderColor: '#10B981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    tension: 0.4,
+                    fill: false,
+                    pointRadius: 3
+                },
+                {
+                    label: 'Browsing Pattern',
+                    data: browseData,
+                    borderColor: '#F59E0B',
+                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                    tension: 0.4,
+                    fill: false,
+                    pointRadius: 3
+                }
+            ].concat(ageGroupDatasets);
+
+            hourlyChartInstance = new Chart(hourlyCtx, {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                color: 'rgba(0,0,0,0.1)'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                color: 'rgba(0,0,0,0.1)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Helper function to generate a random color
+        function getRandomColor() {
+            const letters = '0123456789ABCDEF';
+            let color = '#';
+            for (let i = 0; i < 6; i++) {
+                color += letters[Math.floor(Math.random() * 16)];
+            }
+            return color;
+        }
+        
+        function updateDemographicsChart(labels, data) {
+            const demoCtx = document.getElementById('demographicsChart').getContext('2d');
+            if (demographicsChartInstance) {
+                demographicsChartInstance.destroy();
+            }
+            demographicsChartInstance = new Chart(demoCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: [
+                            '#5D5CDE',
+                            '#7C3AED',
+                            '#3B82F6',
+                            '#10B981',
+                            '#F59E0B',
+                            '#EF4444',
+                            '#6366F1'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Initialize maps
+        function initOverviewMap() {
+            const map = L.map('overviewMap').setView([40.7128, -74.0060], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            const locations = [
+                { lat: 40.7128, lng: -74.0060, name: 'Downtown Shopping', count: 245 },
+                { lat: 40.7589, lng: -73.9851, name: 'Westfield Mall', count: 189 },
+                { lat: 40.7614, lng: -73.9776, name: 'Restaurant Quarter', count: 156 },
+                { lat: 40.7505, lng: -73.9934, name: 'Central Park Area', count: 98 }
+            ];
+
+            locations.forEach(loc => {
+                const circle = L.circle([loc.lat, loc.lng], {
+                    color: '#5D5CDE',
+                    fillColor: '#5D5CDE',
+                    fillOpacity: 0.6,
+                    radius: loc.count * 2
+                }).addTo(map);
+                
+                circle.bindPopup(`<b>${loc.name}</b><br>Active Consumers: ${loc.count}`);
+            });
+        }
+
+        function initMovementMap() {
+            if (document.getElementById('movementMap').hasChildNodes()) return;
+            
+            const map = L.map('movementMap').setView([40.7128, -74.0060], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            sampleData.movementPatterns.forEach(pattern => {
+                const polyline = L.polyline([pattern.from, pattern.to], {
+                    color: '#5D5CDE',
+                    weight: Math.max(2, pattern.frequency / 10),
+                    opacity: 0.7
+                }).addTo(map);
+                
+                polyline.bindPopup(`Movement Frequency: ${pattern.frequency} consumers`);
+            });
+        }
+
+        // Generate recommendations
+        function generateRecommendations() {
+            const marketingRecs = [
+                {
+                    title: 'Peak Hour Targeting',
+                    description: `Focus marketing efforts during ${document.getElementById('peakHours').textContent} when foot traffic is highest. Deploy promotional campaigns and increase staff during these hours.`,
+                    impact: 'High',
+                    priority: 1
+                },
+                {
+                    title: 'Demographic-Specific Campaigns',
+                    description: 'Target the most represented age groups (based on your input) with tailored product offerings and digital marketing channels.',
+                    impact: 'Medium',
+                    priority: 2
+                },
+                {
+                    title: 'Location-Based Promotions',
+                    description: 'Create targeted promotions for high consumer concentration areas like Downtown Shopping District and Westfield Mall.',
+                    impact: 'High',
+                    priority: 1
+                }
+            ];
+
+            const locationRecs = [
+                {
+                    title: 'Expand Downtown Presence',
+                    description: 'Consider opening additional locations in the downtown area due to high consumer engagement and positive movement patterns.',
+                    impact: 'High'
+                },
+                {
+                    title: 'Optimize Mall Layout',
+                    description: 'Improve product placement and navigation in mall locations based on observed consumer movement patterns.',
+                    impact: 'Medium'
+                }
+            ];
+
+            const timingRecs = [
+                {
+                    title: 'Extended Hours',
+                    description: 'Consider extending operating hours during peak days (weekends) to capture additional consumer traffic.',
+                    impact: 'Medium'
+                },
+                {
+                    title: 'Off-Peak Incentives',
+                    description: 'Offer discounts and special promotions during low-traffic hours (before 10 AM, after 6 PM) to balance customer flow.',
+                    impact: 'Medium'
+                }
+            ];
+
+            populateRecommendations('marketingRecommendations', marketingRecs);
+            populateRecommendations('locationRecommendations', locationRecs);
+            populateRecommendations('timingRecommendations', timingRecs);
+        }
+
+        function populateRecommendations(containerId, recommendations) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            
+            recommendations.forEach(rec => {
+                const recItem = document.createElement('div');
+                recItem.className = 'bg-white dark:bg-gray-600 p-4 rounded-lg border border-gray-200 dark:border-gray-500';
+                recItem.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <h4 class="font-semibold">${rec.title}</h4>
+                        ${rec.impact ? `<span class="px-2 py-1 text-xs rounded-full ${rec.impact === 'High' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300'}">
+                            ${rec.impact} Impact
+                        </span>` : ''}
+                    </div>
+                    <p class="text-sm text-gray-600 dark:text-gray-400">${rec.description}</p>
+                `;
+                container.appendChild(recItem);
+            });
+        }
+
+        // Activity modal functions
+        function openActivityModal() {
+            document.getElementById('activityModal').classList.remove('hidden');
+        }
+
+        function closeActivityModal() {
+            document.getElementById('activityModal').classList.add('hidden');
+            document.getElementById('activityForm').reset();
+            // Optional: You could reset dynamic inputs here if you had them
+        }
+        
+        // Demographics modal functions
+        function openDemographicsModal() {
+            document.getElementById('demographicsModal').classList.remove('hidden');
+        }
+
+        function closeDemographicsModal() {
+            document.getElementById('demographicsModal').classList.add('hidden');
+            document.getElementById('demographicsForm').reset();
+            const inputsContainer = document.getElementById('demographics-inputs');
+            inputsContainer.innerHTML = `
+                <div class="mb-4 flex items-center space-x-2">
+                    <input type="text" name="demographicsAgeGroup" class="w-3/5 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700" placeholder="Age Group (e.g., 18-25)">
+                    <input type="number" name="demographicsPercentage" min="0" max="100" class="w-2/5 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700" placeholder="Percentage (%)">
+                </div>
+            `;
+        }
+        
+        function addDemographicsRow() {
+            const inputsContainer = document.getElementById('demographics-inputs');
+            const newRow = document.createElement('div');
+            newRow.className = 'mb-4 flex items-center space-x-2';
+            newRow.innerHTML = `
+                <input type="text" name="demographicsAgeGroup" class="w-3/5 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700" placeholder="Age Group (e.g., 18-25)">
+                <input type="number" name="demographicsPercentage" min="0" max="100" class="w-2/5 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary dark:bg-gray-700" placeholder="Percentage (%)">
+            `;
+            inputsContainer.appendChild(newRow);
+        }
+
+        // Export functionality
+        function exportJson() {
+            const data = {
+                timestamp: new Date().toISOString(),
+                businessType: document.getElementById('businessTypeInput').value,
+                totalConsumers: totalConsumers,
+                activeLocations: activeLocations,
+                conversionRate: document.getElementById('conversionRate').textContent,
+                demographics: demographicsChartInstance.data.labels.map((label, index) => ({
+                    ageGroup: label,
+                    percentage: demographicsChartInstance.data.datasets[0].data[index]
+                })),
+                consumerActivityByHour: activityData,
+                recommendations: 'See dashboard for detailed recommendations'
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `consumer-behavior-data-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportCsv() {
+            const data = [
+                ['Metric', 'Value'],
+                ['Timestamp', new Date().toISOString()],
+                ['Business Type', document.getElementById('businessTypeInput').value],
+                ['Total Consumers', totalConsumers],
+                ['Active Locations', activeLocations],
+                ['Conversion Rate', document.getElementById('conversionRate').textContent]
+            ];
+            
+            // Add demographics data
+            if (demographicsChartInstance) {
+                data.push([]);
+                data.push(['Demographics Age Group', 'Percentage']);
+                demographicsChartInstance.data.labels.forEach((label, index) => {
+                    data.push([label, demographicsChartInstance.data.datasets[0].data[index] + '%']);
+                });
+            }
+
+            // Add consumer activity data
+            if (activityData.length > 0) {
+                data.push([]);
+                data.push(['Consumer Activity by Hour']);
+                data.push(['Time', 'Age', 'Number of Consumers', 'Behaviour', 'Items Purchased']);
+                activityData.forEach(entry => {
+                    data.push([
+                        entry.time,
+                        entry.age,
+                        entry.count,
+                        entry.behaviour,
+                        `"${entry.items.replace(/"/g, '""')}"` // Handle commas in items
+                    ]);
+                });
+            }
+
+            // Create CSV string
+            const csvContent = "data:text/csv;charset=utf-8," + data.map(e => e.join(",")).join("\n");
+            
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `consumer-behavior-data-${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            initTabs();
+            initCharts();
+            initOverviewMap();
+            updateDashboardMetrics(); // Initial update
+            updatePeakHours(); // Initial update
+            
+            // New event listener for the "Add Data" button
+            document.getElementById('addActivityBtn').addEventListener('click', openActivityModal);
+
+
+            document.getElementById('activityForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                const time = document.getElementById('activityTime').value;
+                const age = document.getElementById('activityAge').value.trim();
+                const count = parseInt(document.getElementById('activityCount').value);
+                const behaviour = document.getElementById('activityBehaviour').value.trim();
+                const items = document.getElementById('activityItems').value;
+
+                if (time && !isNaN(count) && count > 0 && behaviour) {
+                    activityData.push({
+                        time: time,
+                        age: age,
+                        count: count,
+                        behaviour: behaviour,
+                        items: items
+                    });
+                    
+                    updateHourlyChart();
+
+                    activeLocations += Math.floor(Math.random() * 3) + 1;
+                    updateDashboardMetrics();
+                    updatePeakHours();
+                    
+                    closeActivityModal();
+                } else {
+                    alert('Please enter a valid time, number of consumers, and behaviour.');
+                }
+            });
+            
+            document.getElementById('addDemographicsBtn').addEventListener('click', openDemographicsModal);
+            document.getElementById('addDemographicsRowBtn').addEventListener('click', addDemographicsRow);
+
+            document.getElementById('exportDropdownBtn').addEventListener('click', function() {
+                document.getElementById('exportDropdownMenu').classList.toggle('hidden');
+            });
+            window.addEventListener('click', function(e) {
+                if (!document.getElementById('exportDropdownBtn').contains(e.target) && !document.getElementById('exportDropdownMenu').contains(e.target)) {
+                    document.getElementById('exportDropdownMenu').classList.add('hidden');
+                }
+            });
+            document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+            document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+            
+            document.getElementById('demographicsForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                const ageGroups = [];
+                const percentages = [];
+                const rows = document.querySelectorAll('#demographics-inputs > div');
+                let totalPercentage = 0;
+                let isValid = true;
+                
+                rows.forEach(row => {
+                    const ageGroup = row.querySelector('[name="demographicsAgeGroup"]').value;
+                    const percentage = parseFloat(row.querySelector('[name="demographicsPercentage"]').value);
+                    
+                    if (ageGroup && !isNaN(percentage) && percentage > 0) {
+                        ageGroups.push(ageGroup);
+                        percentages.push(percentage);
+                        totalPercentage += percentage;
+                    } else if (ageGroup || !isNaN(percentage)) {
+                        isValid = false;
+                    }
+                });
+
+                if (isValid && totalPercentage <= 100) {
+                    updateDemographicsChart(ageGroups, percentages);
+                    closeDemographicsModal();
+                } else {
+                    alert('Please ensure all fields are filled correctly and the total percentage does not exceed 100%.');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
